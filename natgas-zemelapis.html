@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="lt"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NatGas orų žemėlapis</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--bg:#0e1621;--card:#16212f;--line:#243447;--tx:#e6edf5;--mut:#8fa3b8;--acc:#4fc3f7;--up:#ef5350;--dn:#66bb6a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,sans-serif}
+header{padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+h1{font-size:18px;margin:0}.sub{color:var(--mut);font-size:12px}
+.wrap{max-width:1100px;margin:auto;padding:0 12px 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.card h2{font-size:15px;margin:0 0 10px}
+#map{height:52vh;min-height:320px;border-radius:12px;border:1px solid var(--line);margin-bottom:8px}
+.tabs{display:flex;gap:6px;margin-bottom:8px}
+.tabs button,.btn{background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer;font-size:13px}
+.tabs button.on{background:var(--acc);color:#04202e;border-color:var(--acc);font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.kpi{background:#0f1a27;border-radius:10px;padding:10px}.kpi b{display:block;font-size:20px}.kpi span{font-size:12px;color:var(--mut)}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right}td:first-child,th:first-child{text-align:left}th{color:var(--mut);font-weight:500}
+.bars{display:flex;align-items:flex-end;gap:3px;height:90px;margin:8px 0 2px}
+.bars div{flex:1;background:var(--acc);border-radius:3px 3px 0 0;min-height:2px}
+.lbl{display:flex;gap:3px;font-size:10px;color:var(--mut)}.lbl span{flex:1;text-align:center}
+.up{color:var(--up)}.dn{color:var(--dn)}.mut{color:var(--mut);font-size:12px}
+input{background:#0f1a27;border:1px solid var(--line);color:var(--tx);border-radius:8px;padding:8px;font-size:14px;width:100%}
+.row{display:grid;grid-template-columns:2fr 1.5fr 1fr auto;gap:6px;margin:8px 0}
+.news a{color:var(--acc);text-decoration:none}.news li{margin-bottom:8px}.news ul{padding-left:18px;margin:0}
+.tag{font-size:11px;background:#0f1a27;border-radius:6px;padding:2px 6px;color:var(--mut)}
+.legend{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-bottom:8px}.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:4px}
+</style></head><body>
+<header><div><h1>🔥 NatGas orų žemėlapis</h1><div class="sub">JAV zonos · prognozė · sandėliai · rig count · eksportas</div></div>
+<button class="btn" onclick="loadAll()">⟳ Atnaujinti orus</button></header>
+<div class="wrap">
+
+<div class="card">
+<div class="tabs"><button id="t1" class="on" onclick="setMode('share')">Suvartojimas</button><button id="t2" onclick="setMode('hdd')">Šaltis (HDD 7d)</button><button id="t3" onclick="setMode('cdd')">Karštis (CDD 7d)</button></div>
+<div class="legend" id="legend"></div>
+<div id="map"></div>
+<div class="mut">Spustelėkite zoną – gausite 14 d. prognozę. Orų duomenys: Open-Meteo (gyvai). HDD/CDD bazė 65°F.</div>
+</div>
+
+<div class="card" id="zonecard"><h2>Zona: pasirinkite žemėlapyje</h2><div class="mut">Čia atsiras prognozė, HDD ir suvartojimo dalis.</div></div>
+
+<div class="card"><h2>Nacionalinis svorinis HDD (pagal suvartojimo dalis)</h2><div id="nat" class="mut">Kraunama…</div></div>
+
+<div class="card"><h2>Sandėliai (Storage)</h2>
+<div class="grid">
+<div class="kpi"><b>3 810 Bcf</b><span>Pabaiga injekcijų sezono (~2% virš 5 m. vid.) · EIA</span></div>
+<div class="kpi"><b id="stv">—</b><span>Jūsų įvestas paskutinis EIA savaitinis (Bcf)</span></div>
+<div class="kpi"><b>~1 900 Bcf</b><span>EIA prognozė šildymo sezono išgavimui 2026–27</span></div>
+</div>
+<div class="row" style="grid-template-columns:1fr 1fr auto"><input id="st_in" type="number" placeholder="Bcf (EIA ketvirtadienį)"><input id="st_5y" type="number" placeholder="5 m. vidurkis Bcf"><button class="btn" onclick="saveSt()">Išsaugoti</button></div>
+<div id="stdiff" class="mut"></div></div>
+
+<div class="card"><h2>Aktyvūs gręžimo rigai (Baker Hughes, sav. iki 2026-12-11)</h2>
+<div class="grid">
+<div class="kpi"><b>126</b><span>Dujų rigai (−1 sav.) · žemiausia nuo 2026 rugp.</span></div>
+<div class="kpi"><b>472</b><span>Naftos rigai (+2)</span></div>
+<div class="kpi"><b>608</b><span>Iš viso · aukščiausia nuo 2024 bal.</span></div></div>
+<table style="margin-top:10px"><tr><th>Baseinas</th><th>Rigai</th><th>WoW</th><th>YoY</th></tr>
+<tr><td>Haynesville</td><td>64</td><td class="dn">−1</td><td class="up">+12</td></tr>
+<tr><td>Appalachia</td><td>33</td><td>0</td><td class="dn">−5</td></tr>
+<tr><td>Permian (asoc. dujos)</td><td>278</td><td>0</td><td class="up">+27</td></tr>
+<tr><td>Eagle Ford</td><td>53</td><td>+1</td><td class="up">+11</td></tr>
+<tr><td>Anadarko</td><td>53</td><td>+2</td><td class="up">+15</td></tr></table>
+<div class="mut" style="margin-top:6px">Šaltiniai: Reuters/BOE Report, RBN Energy. Naujas skaičius – penktadieniais.</div></div>
+
+<div class="card"><h2>Eksportas</h2>
+<div class="grid">
+<div class="kpi"><b>~20 Bcf/d</b><span>LNG feedgas (gruod. 2) – arti rekordo</span></div>
+<div class="kpi"><b>18,4 Bcf/d</b><span>LNG eksportas 2025 gruodį (EIA mėn.)</span></div>
+<div class="kpi"><b>28,7 Bcf/d</b><span>Bendras dujų eksportas 2025 gruodį</span></div>
+<div class="kpi"><b>+8%</b><span>LNG eksporto augimas 2027 (prognozė)</span></div></div>
+<div class="mut" style="margin-top:6px">Kasdienį feedgas ir Meksikos vamzdyno srautą pasitikrinkite LSEG / BNEF / Bloomberg.</div></div>
+
+<div class="card"><h2>Tiekimo sutrikimai ir jų poveikis</h2>
+<div class="mut">Įveskite aktyvius sutrikimus (LNG traukinio stovėjimas, vamzdyno remontas, šalčio „freeze-off“). Sistema susumuoja poveikį.</div>
+<div class="row"><input id="d_n" placeholder="Pvz. Freeport LNG traukinys"><input id="d_r" placeholder="Zona / vieta"><input id="d_v" type="number" step="0.1" placeholder="Bcf/d"><button class="btn" onclick="addD()">+</button></div>
+<table id="dt"></table><div id="dsum" class="mut" style="margin-top:6px"></div></div>
+
+<div class="card news"><h2>Naujausia informacija</h2><ul>
+<li><span class="tag">2026-12-02</span> JAV dujų atsargos virš 5 m. vidurkio prieš žiemą, LNG feedgas ~20 Bcf/d. <a target="_blank" href="https://www.industrialinfo.com/news/article/us-natural-gas-supplies-look-ample-ahead-of-winter--365183">IIR</a></li>
+<li><span class="tag">2026-12-11</span> Dujų rigai nukrito iki 126; EIA prognozuoja rekordinę 2026 gavybą ~113,2 Bcf/d. <a target="_blank" href="https://boereport.com/2026/12/11/us-energy-firms-add-rigs-for-first-time-in-three-weeks-baker-hughes-says/">Reuters/BOE</a></li>
+<li><span class="tag">2026-11-18</span> Sandėliai baigė injekcijų sezoną ties 3 810 Bcf, ~2% virš 5 m. vidurkio. <a target="_blank" href="https://www.eia.gov/Todayinenergy/detail.php?id=68484">EIA</a></li>
+<li><span class="tag">2026-12-08</span> Šiltas oras ir brangus LNG slopina paklausą. <a target="_blank" href="https://www.energyintel.com/0000017b-a7d3-de4c-a17b-e7d3988b0000">Energy Intelligence</a></li></ul>
+<div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap">
+<a class="btn" target="_blank" href="https://ir.eia.gov/ngs/ngs.html">EIA storage</a>
+<a class="btn" target="_blank" href="https://rigcount.bakerhughes.com/">Baker Hughes</a>
+<a class="btn" target="_blank" href="https://www.cpc.ncep.noaa.gov/products/predictions/814day/">NOAA 8–14d</a>
+<a class="btn" target="_blank" href="https://www.eia.gov/naturalgas/">EIA natgas</a></div></div>
+<div class="mut">Statinės sekcijos (rigai, eksportas, naujienos) – pateikto momento momentinė nuotrauka; atnaujinkite HTML arba šaltinius. Ne finansinė rekomendacija.</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const Z=[
+{id:'NE',n:'Šiaurės rytai',share:14,pt:[41,-74],poly:[[47.4,-67],[45,-71.5],[42,-80],[39.7,-80.5],[38.5,-75.5],[41,-71],[44.5,-67]]},
+{id:'MW',n:'Vidurio vakarai',share:22,pt:[41.9,-87.6],poly:[[49,-97],[49,-89],[46,-84],[42,-82.5],[39.7,-80.5],[37,-82],[37,-89.5],[37,-94.6],[40,-95.8],[43.5,-96.5],[45.9,-97.2]]},
+{id:'SE',n:'Pietryčiai',share:16,pt:[33.7,-84.4],poly:[[39.7,-80.5],[38.5,-75.5],[35,-75.5],[30.5,-81],[25.2,-80.4],[25.8,-82],[29.7,-84.5],[30.2,-88.4],[31,-91.5],[33,-91.1],[36.5,-89.5],[37,-82]]},
+{id:'SC',n:'Teksasas / Persijos įlanka',share:28,pt:[32.8,-96.8],poly:[[37,-103],[37,-89.5],[36.5,-89.5],[33,-91.1],[31,-91.5],[29.2,-89.5],[29.3,-94.5],[26,-97.2],[28.7,-100.6],[29.8,-104.5],[31.8,-106.6],[32,-103]]},
+{id:'MT',n:'Kalnai / Lygumos',share:6,pt:[39.7,-105],poly:[[49,-116],[49,-97],[45.9,-97.2],[43.5,-96.5],[40,-95.8],[37,-94.6],[37,-103],[32,-103],[32,-109],[34.5,-114.6],[37,-114],[42,-114.5]]},
+{id:'WC',n:'Kalifornija / Pietvakariai',share:10,pt:[34,-118.2],poly:[[42,-124.3],[42,-114.5],[37,-114],[34.5,-114.6],[32.5,-114.7],[32.5,-117.1],[34.5,-120.6],[38,-123],[40.4,-124.4]]},
+{id:'NW',n:'Ramiojo vand. šiaurės vakarai',share:4,pt:[47.6,-122.3],poly:[[49,-123],[49,-116],[42,-114.5],[42,-124.3],[46,-124]]}];
+const W={};let mode='share',sel=null;
+const map=L.map('map').setView([39,-96],4);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
+const hdd=(d,i)=>Math.max(0,65-(d.tmax[i]+d.tmin[i])/2),cdd=(d,i)=>Math.max(0,(d.tmax[i]+d.tmin[i])/2-65);
+const sum=(z,f,n)=>{const d=W[z.id];if(!d)return null;let s=0;for(let i=0;i<n&&i<d.tmax.length;i++)s+=f(d,i);return s};
+function val(z){return mode==='share'?z.share:sum(z,mode==='hdd'?hdd:cdd,7)}
+function col(z){const v=val(z);if(v==null)return'#546e7a';
+if(mode==='share')return['#1e4d6b','#2c7da0','#4fc3f7','#ffb74d','#ef5350'][v>=25?4:v>=20?3:v>=12?2:v>=6?1:0];
+const k=mode==='hdd'?v/7/35:v/7/15;return`hsl(${mode==='hdd'?210-Math.min(1,k)*0:0},70%,${Math.max(18,60-k*45)}%)`.replace(/hsl\(\d+/,mode==='hdd'?'hsl(205':'hsl(8')}
+function legend(){const L_={share:[['#1e4d6b','<6%'],['#2c7da0','6–12%'],['#4fc3f7','12–20%'],['#ffb74d','20–25%'],['#ef5350','>25%']],hdd:[['hsl(205,70%,58%)','šilta'],['hsl(205,70%,40%)','vidutiniška'],['hsl(205,70%,20%)','labai šalta']],cdd:[['hsl(8,70%,58%)','vėsu'],['hsl(8,70%,40%)','karšta'],['hsl(8,70%,20%)','labai karšta']]}[mode];
+document.getElementById('legend').innerHTML=(mode==='share'?'<b>Metinė suvartojimo dalis (apytiksl.):</b> ':'<b>Tamsesnė = intensyvesnė 7 d. paklausa:</b> ')+L_.map(a=>`<span><i style="background:${a[0]}"></i>${a[1]}</span>`).join('')}
+const polys={};
+Z.forEach(z=>{const p=L.polygon(z.poly,{color:'#fff',weight:1.5,fillOpacity:.6}).addTo(map);p.bindTooltip(z.n,{sticky:true});p.on('click',()=>{sel=z;show(z)});polys[z.id]=p});
+function paint(){legend();Z.forEach(z=>{polys[z.id].setStyle({fillColor:col(z)});const v=val(z);polys[z.id].setTooltipContent(`${z.n}: ${v==null?'…':mode==='share'?v+'%':Math.round(v)+' '+mode.toUpperCase()}`)})}
+function setMode(m){mode=m;['share','hdd','cdd'].forEach((x,i)=>document.getElementById('t'+(i+1)).classList.toggle('on',x===m));paint()}
+async function load(z){try{const u=`https://api.open-meteo.com/v1/forecast?latitude=${z.pt[0]}&longitude=${z.pt[1]}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum&temperature_unit=fahrenheit&forecast_days=14&timezone=auto`;
+const j=await(await fetch(u)).json();W[z.id]={t:j.daily.time,tmax:j.daily.temperature_2m_max,tmin:j.daily.temperature_2m_min,pr:j.daily.precipitation_sum,sn:j.daily.snowfall_sum}}catch(e){console.error(e)}}
+async function loadAll(){document.getElementById('nat').textContent='Kraunama…';await Promise.all(Z.map(load));paint();nat();if(sel)show(sel)}
+function nat(){const el=document.getElementById('nat');if(!Object.keys(W).length){el.textContent='Nepavyko gauti orų (patikrinkite internetą).';return}
+const days=14,a=[];for(let i=0;i<days;i++){let s=0;Z.forEach(z=>{if(W[z.id])s+=z.share/100*hdd(W[z.id],i)});a.push(s)}
+const mx=Math.max(...a,1),w7=a.slice(0,7).reduce((x,y)=>x+y,0),w2=a.slice(7).reduce((x,y)=>x+y,0),d=W.NE.t;
+el.innerHTML=`<div class="grid"><div class="kpi"><b>${w7.toFixed(0)}</b><span>HDD 1–7 d.</span></div><div class="kpi"><b>${w2.toFixed(0)}</b><span>HDD 8–14 d.</span></div><div class="kpi"><b class="${w2>w7?'up':'dn'}">${w2>w7?'↑ šąla':'↓ šyla'}</b><span>2 savaitė vs 1 savaitė</span></div></div><div class="bars">${a.map(v=>`<div style="height:${v/mx*100}%" title="${v.toFixed(1)}"></div>`).join('')}</div><div class="lbl">${d.map(x=>`<span>${x.slice(8)}</span>`).join('')}</div><div class="mut">Didesnis HDD = didesnė šildymo paklausa = bullish dujoms (svoriai apytiksliai, pagal suvartojimo dalį).</div>`}
+function show(z){const d=W[z.id],c=document.getElementById('zonecard');
+if(!d){c.innerHTML=`<h2>${z.n}</h2><div class="mut">Orų duomenų dar nėra.</div>`;return}
+const h7=sum(z,hdd,7),h14=sum(z,hdd,14),c7=sum(z,cdd,7);
+c.innerHTML=`<h2>${z.n} <span class="tag">${z.share}% metinio JAV suvartojimo (apytiksl.)</span></h2>
+<div class="grid"><div class="kpi"><b>${h7.toFixed(0)}</b><span>HDD 7 d.</span></div><div class="kpi"><b>${h14.toFixed(0)}</b><span>HDD 14 d.</span></div><div class="kpi"><b>${c7.toFixed(0)}</b><span>CDD 7 d.</span></div><div class="kpi"><b>${(h7/7).toFixed(1)}</b><span>vid. HDD/d</span></div></div>
+<table style="margin-top:10px"><tr><th>Diena</th><th>Max °F</th><th>Min °F</th><th>HDD</th><th>Krituliai mm</th></tr>
+${d.t.map((t,i)=>`<tr><td>${t.slice(5)}</td><td>${Math.round(d.tmax[i])}</td><td>${Math.round(d.tmin[i])}</td><td class="${hdd(d,i)>25?'up':''}">${hdd(d,i).toFixed(0)}</td><td>${(d.pr[i]||0).toFixed(1)}${d.sn[i]>0?' ❄':''}</td></tr>`).join('')}</table>
+<div class="mut" style="margin-top:6px">Prognozė vienam reprezentatyviam miestui zonoje. Paskutinį faktinį suvartojimą žr. EIA „Natural Gas Consumption by End Use“ (mėnesinis) ir LSEG paros balansą.</div>`;
+c.scrollIntoView({behavior:'smooth',block:'nearest'})}
+function ls(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}}
+function sv(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+function saveSt(){sv('st',{v:+st_in.value,f:+st_5y.value});renderSt()}
+function renderSt(){const s=ls('st',null);if(!s||!s.v)return;stv.textContent=s.v.toLocaleString()+' Bcf';stdiff.innerHTML=s.f?`Skirtumas nuo 5 m. vid.: <b class="${s.v>s.f?'dn':'up'}">${(s.v-s.f>0?'+':'')+(s.v-s.f)} Bcf (${((s.v/s.f-1)*100).toFixed(1)}%)</b> – ${s.v>s.f?'bearish':'bullish'}`:''}
+function addD(){if(!d_n.value||!d_v.value)return;const a=ls('dis',[]);a.push({n:d_n.value,r:d_r.value,v:+d_v.value});sv('dis',a);d_n.value=d_r.value=d_v.value='';renderD()}
+function delD(i){const a=ls('dis',[]);a.splice(i,1);sv('dis',a);renderD()}
+function renderD(){const a=ls('dis',[]),t=a.reduce((s,x)=>s+x.v,0);dt.innerHTML=a.length?'<tr><th>Sutrikimas</th><th>Vieta</th><th>Bcf/d</th><th></th></tr>'+a.map((x,i)=>`<tr><td>${x.n}</td><td>${x.r}</td><td>${x.v}</td><td><a href="#" onclick="delD(${i});return false">✕</a></td></tr>`).join(''):'<tr><td class="mut">Sutrikimų nėra įvesta.</td></tr>';
+dsum.innerHTML=a.length?`Bendras poveikis: <b class="up">−${t.toFixed(1)} Bcf/d</b> ≈ ${(t/113.2*100).toFixed(1)}% JAV gavybos (EIA 2026 prog. ~113,2 Bcf/d). LNG sutrikimai mažina paklausą (bearish), gavybos/vamzdynų – tiekimą (bullish).`:''}
+renderSt();renderD();setMode('share');loadAll();
+</script></body></html>
